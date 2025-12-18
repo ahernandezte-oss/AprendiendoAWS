@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Registro de Relaciones</title>
+    <style>
+        body { font-family: sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; background-color: #f0f2f5; }
+        .card { background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); width: 350px; }
+        input, select { width: 100%; padding: 8px; margin: 5px 0 15px 0; box-sizing: border-box; border: 1px solid #ccc; border-radius: 4px; }
+        label { font-weight: bold; font-size: 0.9em; color: #333; }
+        button { width: 100%; padding: 10px; background-color: #e91e63; color: white; border: none; border-radius: 4px; cursor: pointer; margin-top: 5px; }
+        button:hover { background-color: #c2185b; }
+        .mensaje { margin-top: 10px; font-size: 0.9em; text-align: center; }
+        
+        hr { margin: 20px 0; border: 0; border-top: 1px solid #ccc; }
+        ul { list-style-type: none; padding: 0; }
+        li { background: #fff0f6; padding: 10px; margin-bottom: 5px; border-radius: 4px; font-size: 0.9em; border: 1px solid #fce4ec; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h2 style="text-align:center">❤️ Estado Civil</h2>
+        
+        <form id="relacionForm">
+            <label>Tu Primer Nombre:</label>
+            <input type="text" id="nombre" required placeholder="Ej: Ana">
+
+            <label>Tu Edad:</label>
+            <input type="number" id="edad" required placeholder="Ej: 25" min="14" max="99">
+
+            <label>Sexo:</label>
+            <select id="sexo" required>
+                <option value="" disabled selected>Selecciona...</option>
+                <option value="Masculino">Masculino</option>
+                <option value="Femenino">Femenino</option>
+                <option value="Otro">Otro</option>
+            </select>
+            
+            <label>Nombre de tu Pareja:</label>
+            <input type="text" id="pareja" required placeholder="Escribe 'Ninguno' si no tienes">
+            
+            <label>Tiempo juntos (meses):</label>
+            <input type="number" id="meses" required placeholder="Ej: 12" min="0">
+            
+            <button type="submit" id="btnEnviar">Guardar Información</button>
+        </form>
+        <p id="mensaje" class="mensaje"></p>
+
+        <hr>
+        <h3>Historial de la Comunidad</h3>
+        <button onclick="cargarRelaciones()" style="background-color: #28a745;">Ver registros</button>
+        <ul id="lista-relaciones">
+        </ul>
+    </div>
+    
+    <script>
+        // URL PARA GUARDAR (POST)
+        const API_URL_GUARDAR = "https://l698sdli2g.execute-api.us-east-1.amazonaws.com/guardar"; 
+
+        document.getElementById('relacionForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('btnEnviar');
+            const msg = document.getElementById('mensaje');
+            
+            btn.disabled = true;
+            btn.innerText = "Guardando...";
+            msg.innerText = "";
+
+            const nombre = document.getElementById('nombre').value;
+            
+            // PREPARAMOS EL PAQUETE CON LOS NUEVOS DATOS
+            const datosParaEnviar = {
+                // Mantenemos tu truco del email falso para el ID
+                email: nombre.replace(/\s+/g, '') + "@parejas.test", 
+                autor: document.getElementById('pareja').value, 
+                generos: document.getElementById('meses').value,
+                // AQUI AGREGAMOS LO NUEVO:
+                edad: document.getElementById('edad').value,
+                sexo: document.getElementById('sexo').value
+            };
+
+            try {
+                const respuesta = await fetch(API_URL_GUARDAR, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(datosParaEnviar)
+                });
+
+                if(respuesta.ok) {
+                    msg.style.color = "green";
+                    msg.innerText = "¡Información guardada exitosamente!";
+                    document.getElementById('relacionForm').reset();
+                } else {
+                    throw new Error("El servidor rechazó los datos");
+                }
+            } catch (error) {
+                msg.style.color = "red";
+                msg.innerText = "Error al guardar.";
+                console.error(error);
+            } finally {
+                btn.disabled = false;
+                btn.innerText = "Guardar Información";
+            }
+        });
+
+        // ---------------------------------------------------------
+        // LÓGICA PARA LEER DATOS CON FILTRO (LIMPIEZA)
+        // ---------------------------------------------------------
+        
+        async function cargarRelaciones() {
+            const URL_LEER = "https://l698sdli2g.execute-api.us-east-1.amazonaws.com/leer"; 
+            const lista = document.getElementById('lista-relaciones');
+            lista.innerHTML = "<li style='text-align:center'>Cargando... ⌛</li>";
+
+            try {
+                const respuesta = await fetch(URL_LEER);
+                if (!respuesta.ok) throw new Error("Error al conectar con la API");
+
+                const registros = await respuesta.json();
+                lista.innerHTML = "";
+
+                if (registros.length === 0) {
+                    lista.innerHTML = "<li>Aún no hay registros.</li>";
+                    return;
+                }
+
+                let mostrados = 0;
+
+                registros.forEach(dato => {
+                    let tiempoMeses = dato.generos || "0";
+
+                    // FILTRO: Solo mostramos si "meses" es un número (ignoramos libros viejos)
+                    if (isNaN(tiempoMeses)) {
+                        return; 
+                    }
+
+                    let rawNombre = dato.usuario_id || "Anónimo";
+                    let nombreMostrar = rawNombre.includes('@') ? rawNombre.split('@')[0] : rawNombre;
+                    let nombrePareja = dato.autor_favorito || "Desconocido";
+                    
+                    // PREPARAMOS LA INFO EXTRA (EDAD Y SEXO)
+                    // Si el dato existe lo mostramos, si no (registros viejos) no ponemos nada.
+                    let detallesPersona = "";
+                    if (dato.edad && dato.sexo) {
+                        detallesPersona = `(${dato.edad} años, ${dato.sexo})`;
+                    }
+
+                    const item = document.createElement('li');
+                    item.innerHTML = `
+                        <strong>👤 ${nombreMostrar}</strong> <small style="color:#666">${detallesPersona}</small><br>
+                        <span style="color:#555">Pareja: ${nombrePareja}</span><br>
+                        <small style="color:#888">Tiempo: ${tiempoMeses} meses</small>
+                    `;
+                    lista.appendChild(item);
+                    mostrados++;
+                });
+
+                if (mostrados === 0) {
+                    lista.innerHTML = "<li>No hay registros de parejas válidos.</li>";
+                }
+
+            } catch (error) {
+                console.error("Error cargando:", error);
+                lista.innerHTML = "<li style='color: red;'>Error al cargar los datos.</li>";
+            }
+        }
+    </script>
+</body>
+</html>
